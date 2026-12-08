@@ -4,6 +4,13 @@ import scipy.sparse as sp
 from implicit.als import AlternatingLeastSquares
 
 class ALS:
+    def __init__(self, factors=64, regularization=0.05,iterations = 20, seed=42):
+        self.factors = factors
+        self.regularization = regularization
+        self.iterations = iterations
+        self.seed = seed
+
+
     def fit(self, train: pd.DataFrame):
         self.user_ids = train.user_id.unique()
         self.item_ids = train.item_id.unique()
@@ -16,7 +23,10 @@ class ALS:
         )
         self.user_pos = {uid: p for p, uid in enumerate(self.user_ids)}
         self.model = AlternatingLeastSquares(
-            factors=64, regularization=0.05, iterations=20, random_state=42
+            factors=self.factors,
+            regularization=self.regularization,
+            iterations=self.iterations,
+            random_state=self.seed
         )
         self.model.fit(self.X)
         return self

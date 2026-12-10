@@ -6,8 +6,8 @@ Online stores have about 10 recommendation slots per visit. Poor lists lose sale
 
 ## Status
 
-- **Built:** a data filter (5-core), a time-based leave-last-out split with a leakage test, Recall@10 and NDCG@10 functions with hand-computed tests, popularity, item-kNN, and ALS baselines, and multi-fold validation.
-- **Planned:** matrix factorization with BPR in PyTorch, a two-tower model for cold-start items, and the Amazon Reviews 2023 (Video_Games) dataset.
+- **Built:** a data filter (5-core), a time-based leave-last-out split with a leakage test, Recall@10 and NDCG@10 functions with hand-computed tests, popularity, item-kNN, ALS, and matrix factorization with BPR (PyTorch) baselines, and multi-fold validation.
+- **Planned:** a two-tower model for cold-start items, and the Amazon Reviews 2023 (Video_Games) dataset.
 - **Results below** use MovieLens-100K only.
 
 ## Results
@@ -21,8 +21,9 @@ Online stores have about 10 recommendation slots per visit. Poor lists lose sale
 | ALS, 16 factors, reg 0.05 | 0.1368 ± 0.0038 | 0.0685 |
 | ALS, 32 factors, reg 0.05 | 0.1531 ± 0.0035 | 0.0759 |
 | ALS, 64 factors, reg 0.05 | 0.1502 ± 0.0101 | 0.0746 |
+| MF-BPR (lr 0.01, wd 1e-5) | 0.1361 ± 0.0020 | 0.0646 |
 
-The highest mean in the fold grid was ALS with 32 factors and regularization 0.1 (Recall@10 0.1545 ± 0.0030). We kept regularization 0.05 because it was the setting scored on the test set.
+The highest mean in the fold grid was ALS with 32 factors and regularization 0.1 (Recall@10 0.1545 ± 0.0030). We kept regularization 0.05 was the setting scored on the test set.
 
 ### Test (models refit on train + validation, scored once)
 
@@ -32,7 +33,7 @@ The highest mean in the fold grid was ALS with 32 factors and regularization 0.1
 | Item-kNN | 0.1103 | 0.0572 |
 | ALS, default (64 factors, reg 0.05) | 0.1432 | 0.0714 |
 | ALS, tuned (32 factors, reg 0.05) | 0.1421 | 0.0764 |
-
+| MF-BPR (lr 0.01, wd 1e-5) | 0.1315 | 0.0666 |
 On validation, ALS with 32 factors scored higher than the default. On test, the tuned and default ALS are nearly equal in Recall@10 (0.1421 vs. 0.1432), and the tuned version has higher NDCG@10 (0.0764 vs. 0.0714).
 
 ## Data and split
@@ -43,6 +44,20 @@ On validation, ALS with 32 factors scored higher than the default. On test, the 
 - **Leakage check:** a test confirms that no training rating is newer than the user's test rating.
 - **Ties:** about 50,000 ratings share a user and timestamp with another rating. Ties are broken by item ID.
 - **Evaluation:** each model ranks the full catalog, excluding items the user rated in the training data.
+
+## Matrix factorization with BPR (PyTorch)
+
+Each user and each item gets a learned vector, and a user's score for an item is the dot product of their two vectors. BPR trains on triples: a user, one item they rated (a positive), and one item they did not rate (a negative). The loss pushes the positive's score above the negative's.
+
+Negatives are sampled uniformly from the items in the training data that the user has not rated in training. Validation and test items are never used as negatives, so the model is not trained to push down the items it will be tested on. New negatives are drawn every epoch.
+
+Settings: 64-dimensional vectors, Adam optimizer, batch size 2048, 20 epochs, seed 42. Learning rate and weight decay were searched over a small grid (learning rates from 1e-3 to 3e-2, weight decay from 0 to 1e-3) on the same three validation folds used for the baselines. The best setting was learning rate 0.01 with weight decay 1e-5. The per-fold check against the runner-up (weight decay 1e-6) showed the chosen setting ahead in two of three folds, with the largest margin in the third. The test set was scored once, after refitting on train plus validation.
+
+Training length was fixed at 20 epochs rather than chosen by the best epoch. In a single-split run, validation Recall@10 moved between about 0.08 and 0.14 from epoch to epoch, so picking the best epoch would have been selection on noise.
+
+Results: validation Recall@10 0.1361 ± 0.0020 (folds 0.1347, 0.1347, 0.1389); test Recall@10 0.1315, NDCG@10 0.0666.
+
+MF-BPR beats item-kNN and popularity on test but trails ALS. One possible explanation is that ALS handles sparse implicit feedback well, but we have not tested this. Another is that the MF settings were tuned on a smaller search than ALS's, which also remains untested.
 
 ## Limits
 
@@ -61,5 +76,6 @@ python scripts/tune_als.py            # validation grid for ALS
 python scripts/multifold_validate.py  # 3-fold validation for all models
 python scripts/final_test.py          # test set, run once
 ```
+The MF-BPR tuning grid, per-fold check, and final test run are in `notebooks/1.data_processing.ipynb`.
 
 The scripts read `data/processed/ml100k_5core.parquet`, which is the output of the 5-core filter.

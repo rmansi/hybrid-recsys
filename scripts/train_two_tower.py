@@ -53,6 +53,7 @@ log_q = torch.log(torch.tensor(np.maximum(freq, 1e-9)))
 u_idx = torch.tensor([user_pos[u] for u in warm_train['user_id']])
 p_idx = torch.tensor([pos_of_item[i] for i in warm_train['item_id']])
 G = torch.tensor(genre_flags)
+TE = torch.tensor(np.load('data/processed/title_emb.npy')[all_ids - 1])
 UG = torch.tensor(user_genre)
 id_map = torch.tensor(id_index)
 
@@ -81,7 +82,7 @@ for epoch in range(EPOCHS):
         item_id = id_map[p].clone()
         item_id[torch.rand(len(b)) < DROP] = UNK
         uv = user_tower(u, UG[u])
-        iv = item_tower(item_id, G[p])
+        iv = item_tower(item_id, G[p], TE[p])
         loss = loss_fn(uv, iv, item_id, log_q[p])
         opt.zero_grad()
         loss.backward()
@@ -94,7 +95,7 @@ for epoch in range(EPOCHS):
 # ---- scoring (vectors are recomputed inside, so no stale copies) ----
 def score_two_tower(test_df, allow_cold):
     with torch.no_grad():
-        IV = item_tower(torch.tensor(id_index), G)
+        IV = item_tower(torch.tensor(id_index), G, TE)
         UV = user_tower(torch.arange(len(user_ids)), UG)
         rec, ndcg, n = 0.0, 0.0, 0
         for u, true_item in zip(test_df['user_id'], test_df['item_id']):

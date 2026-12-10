@@ -6,8 +6,8 @@ Online stores have about 10 recommendation slots per visit. Poor lists lose sale
 
 ## Status
 
-- **Built:** a data filter (5-core), a time-based leave-last-out split with a leakage test, Recall@10 and NDCG@10 functions with hand-computed tests, popularity, item-kNN, ALS, and matrix factorization with BPR (PyTorch) baselines, and multi-fold validation.
-- **Planned:** a two-tower model for cold-start items, and the Amazon Reviews 2023 (Video_Games) dataset.
+- **Built:** a data filter (5-core), a time-based leave-last-out split with a leakage test, Recall@10 and NDCG@10 functions with hand-computed tests, popularity, item-kNN, ALS, matrix factorization with BPR (PyTorch), a two-tower model with a popularity correction, and multi-fold validation.
+- **Planned:** cold-start improvements using item titles, and the Amazon Reviews 2023 (Video_Games) dataset.
 - **Results below** use MovieLens-100K only.
 
 ## Results
@@ -23,7 +23,7 @@ Online stores have about 10 recommendation slots per visit. Poor lists lose sale
 | ALS, 64 factors, reg 0.05 | 0.1502 ± 0.0101 | 0.0746 |
 | MF-BPR (lr 0.01, wd 1e-5) | 0.1361 ± 0.0020 | 0.0646 |
 
-The highest mean in the fold grid was ALS with 32 factors and regularization 0.1 (Recall@10 0.1545 ± 0.0030). We kept regularization 0.05 was the setting scored on the test set.
+The highest mean in the fold grid was ALS with 32 factors and regularization 0.1 (Recall@10 0.1545 ± 0.0030). We kept regularization 0.05 for the test run. Regularization 0.1 scored slightly higher on validation (0.1545 vs. 0.1531), and we did not compare the two settings further before testing.
 
 ### Test (models refit on train + validation, scored once)
 
@@ -34,6 +34,7 @@ The highest mean in the fold grid was ALS with 32 factors and regularization 0.1
 | ALS, default (64 factors, reg 0.05) | 0.1432 | 0.0714 |
 | ALS, tuned (32 factors, reg 0.05) | 0.1421 | 0.0764 |
 | MF-BPR (lr 0.01, wd 1e-5) | 0.1315 | 0.0666 |
+
 On validation, ALS with 32 factors scored higher than the default. On test, the tuned and default ALS are nearly equal in Recall@10 (0.1421 vs. 0.1432), and the tuned version has higher NDCG@10 (0.0764 vs. 0.0714).
 
 ## Data and split
@@ -43,7 +44,7 @@ On validation, ALS with 32 factors scored higher than the default. On test, the 
 - **Split:** leave-last-out by time. Each user's newest rating is the test item, the second newest is validation, and the rest is training.
 - **Leakage check:** a test confirms that no training rating is newer than the user's test rating.
 - **Ties:** about 50,000 ratings share a user and timestamp with another rating. Ties are broken by item ID.
-- **Evaluation:** each model ranks the full catalog, excluding items the user rated in the training data.
+- **Evaluation:** each model ranks the full catalog, excluding items the user rated in the training data. The two-tower warm results rank warm items only (cold items are excluded). The cold results rank all items.
 
 ## Matrix factorization with BPR (PyTorch)
 
@@ -59,23 +60,56 @@ Results: validation Recall@10 0.1361 ± 0.0020 (folds 0.1347, 0.1347, 0.1389); t
 
 MF-BPR beats item-kNN and popularity on test but trails ALS. One possible explanation is that ALS handles sparse implicit feedback well, but we have not tested this. Another is that the MF settings were tuned on a smaller search than ALS's, which also remains untested.
 
+## Two-tower model
+
+Each movie is represented by a learned ID vector and its 19 genre flags. Each user is represented by a learned ID vector and the average genre profile of their training history. Training uses the other users' movies in each batch as negatives. Twenty percent of positive item IDs are replaced by an "unknown item" row during training, so that row learns a usable vector for cold items.
+
+The popularity correction subtracts each item's log sampling frequency from the training scores, so popular movies are not pushed down as negatives. We tried it on validation after the uncorrected version.
+
+**Validation (warm items, model seed 42):**
+
+| Model | Recall@10 | NDCG@10 |
+| --- | --- | --- |
+| Two-tower, no correction (dropout 0.2) | 0.0613 | 0.0286 |
+| Two-tower, with correction | 0.1377 | 0.0660 |
+| Popularity | 0.0799 | 0.0387 |
+
+With the correction, validation Recall@10 ranged from 0.1285 to 0.1377 across model seeds 42, 7, and 123. The data split was fixed for all three runs.
+
+**Test (warm items, scored once):**
+
+| Model | Recall@10 | NDCG@10 |
+| --- | --- | --- |
+| Two-tower, with correction | 0.1503 | 0.0747 |
+| Popularity | 0.0840 | 0.0405 |
+
+The two-tower was trained on the training split only. The ALS and MF rows in the table above were refit on training plus validation before testing, so the two-tower row is not directly comparable to them.
+
+**Cold start (held-out movies, not reliable yet):**
+
+Cold items were 135 movies with all their ratings held out of training. Test had 98 users whose newest rating was a cold movie, and the two-tower scored Recall@10 0.0714 and NDCG@10 0.0251 there. Validation had 79 cold interactions, with Recall@10 0.0127 and NDCG@10 0.0063. A random list would score about 0.008 (our estimate). Test shows 7 hits and validation shows 1, so these results disagree and are too small to support a conclusion. Cold items were scored using genre flags only.
+
 ## Limits
 
 - **Sample size:** 943 users.
 - **Dataset:** MovieLens is a movie-rating dataset, not e-commerce purchases.
 - **Filter order:** the 5-core filter runs on all the data before the split, so it sees interactions that later become test items.
 - **Ties:** same-second ratings are ordered by item ID, which is a convention rather than real order.
-- **Cold start:** not evaluated yet.
+- **Cold start:** inconclusive. Results disagree between the 79 validation and 98 test interactions, and item features are genre flags only.
+- **Test use:** the two-tower test set was scored once, in a single run that also printed cold-start results. No settings changed after that run.
 
 ## How to run
 
 ```bash
 pip install -e .
 pytest -q
-python scripts/tune_als.py            # validation grid for ALS
-python scripts/multifold_validate.py  # 3-fold validation for all models
-python scripts/final_test.py          # test set, run once
+python scripts/tune_als.py                # validation grid for ALS
+python scripts/multifold_validate.py      # 3-fold validation for all models
+python scripts/final_test.py              # test set, run once
+python scripts/train_two_tower.py         # two-tower and popularity, validation
+python scripts/train_two_tower.py --test  # also scores test; run once, final settings only
 ```
+
 The MF-BPR tuning grid, per-fold check, and final test run are in `notebooks/1.data_processing.ipynb`.
 
 The scripts read `data/processed/ml100k_5core.parquet`, which is the output of the 5-core filter.

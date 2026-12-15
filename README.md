@@ -184,6 +184,25 @@ k = 1 was chosen by a rule fixed before running: highest cold recall with warm r
 - The two-tower is competitive only on the most popular targets (500+ interactions: 0.1440 vs ALS 0.1583) and far behind elsewhere (100-499: 0.0163 vs 0.0883).
 - Recommendations are much more popular than the targets (median training count of targets 34; of ALS recommendations 300; of two-tower recommendations 687). Catalog coverage of warm items: ALS 11.7%, two-tower 6.4%.
 
+## Demo
+
+A Streamlit app (`demo/app.py`) shows the hybrid model's top 10 next to ALS's top 10 for 200 sampled validation users, along with each user's recent purchases and the held-out purchase. The app is not hosted, and the demo data is not in this repository, so the screenshots below are the demo.
+
+![A user whose held-out purchase appears in both lists](docs/demo_hit.png)
+
+![A user whose held-out purchase appears in neither list](docs/demo_miss.png)
+
+I picked these two examples by browsing the 200 demo users, one hit and one miss. Across all 200 users, the held-out purchase was in the hybrid top 10 for 4 users and in the ALS top 10 for 6 (validation split), so the miss is the typical case.
+
+## Data and attribution
+
+This project uses the Amazon Reviews 2023 dataset (Cell Phones and Accessories category) from the McAuley Lab:
+
+- Hou et al., *Bridging Language and Items for Retrieval and Recommendation*, arXiv:2403.03952 (2024). https://arxiv.org/abs/2403.03952
+- Dataset: https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023
+
+The dataset card does not state a license. The maintainers say the data is made available primarily for research purposes, so I use it only for this learning and portfolio project. The repository contains code only: no raw or processed data and no model files. The "How to run" section shows how to download the data. The demo screenshots show a few product titles from the dataset, and users appear only as "User N" labels.
+
 ## Limits
 
 - **MovieLens sample size:** 943 users.

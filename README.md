@@ -8,8 +8,7 @@ Online stores have about 10 recommendation slots per visit. Poor lists lose sale
 
 - **Built:** a data filter (5-core), a time-based leave-last-out split with a leakage test, Recall@10 and NDCG@10 with hand-computed tests, popularity, item-kNN, ALS, MF-BPR (PyTorch), and a two-tower model with content features and a popularity correction. A hybrid of ALS and the two-tower, and an error analysis, are on the larger dataset.
 - **Datasets:** MovieLens-100K (small, used to develop the methods) and Amazon Reviews 2023, Cell Phones & Accessories (2.75 million interactions, used for the main results).
-- **Not done:** item-kNN on the Amazon data, several random cold-item sets, a demo app.
-
+- **Not done:** item-kNN on the Amazon data and several random cold-item sets. A Streamlit demo exists (see Demo) but is not hosted.
 ## Results (MovieLens-100K)
 
 ### Validation (3 time-based folds, used to choose settings)
@@ -218,7 +217,6 @@ The dataset card does not state a license. The maintainers say the data is made 
 - **Validation to test drop:** all models drop sharply from validation to test (for example ALS 0.0380 to 0.0198). The cause was not investigated.
 - **Hybrid:** uses two-tower seed 42 only.
 - **Error analysis:** descriptive, run on validation, and not broken down by product category.
-- **Data and attribution:** The Amazon experiments use the Amazon Reviews 2023 dataset (McAuley Lab, UC San Diego), cited as Hou et al., "Bridging Language and Items for Retrieval and Recommendation", arXiv:2403.03952. The dataset page states no license, and its maintainers describe it as made available primarily for research purposes. This project is a research and portfolio exercise. The raw data is not included in this repository. Product titles and categories in the demo come from the dataset's item metadata, and reviewer identities are anonymized.
 
 ## How to run
 
@@ -259,6 +257,9 @@ python scripts/train_cell_phones.py --save               # two-tower, validation
 python scripts/als_cell_phones.py --factors 256 --alpha 100 --save
 python scripts/hybrid_cell_phones.py --slots             # hybrid, validation
 python scripts/error_analysis.py                         # about 36 min in our run
+python scripts/build_item_titles.py                      # item titles for the demo
+python scripts/build_demo_data.py                        # 200-user demo data (not committed)
+pip install streamlit && streamlit run demo/app.py       # demo app
 ```
 
 Test is scored by adding `--test` to the training, ALS and hybrid scripts, once, for final settings only. For ALS that is `python scripts/als_cell_phones.py --factors 256 --alpha 100 --test`; for the hybrid it is `python scripts/hybrid_cell_phones.py --slots --test`.

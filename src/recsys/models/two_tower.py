@@ -3,9 +3,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 class ItemTower(nn.Module):
-    def __init__(self, n_items, n_genres=19, text_dim=384, dim=64):
+    def __init__(self, n_items, n_genres=19, text_dim=384, dim=64, sparse=False):
         super().__init__()
-        self.id = nn.Embedding(n_items + 1, dim)   # last row = cold / unknown item
+        self.id = nn.Embedding(n_items + 1, dim, sparse=sparse)   # last row = cold / unknown item
         self.genre = nn.Linear(n_genres, dim)
         self.text = nn.Linear(text_dim, dim)
         self.mlp = nn.Sequential(nn.Linear(3 * dim, dim), nn.ReLU(), nn.Linear(dim, dim))
@@ -16,9 +16,9 @@ class ItemTower(nn.Module):
 
 
 class UserTower(nn.Module):
-    def __init__(self, n_users, n_genres=19, dim=64):
+    def __init__(self, n_users, n_genres=19, dim=64, sparse=False):
         super().__init__()
-        self.id = nn.Embedding(n_users, dim)
+        self.id = nn.Embedding(n_users, dim, sparse=sparse)
         self.genre = nn.Linear(n_genres, dim)
         self.mlp = nn.Sequential(nn.Linear(2 * dim, dim), nn.ReLU(), nn.Linear(dim, dim))
 

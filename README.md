@@ -1,4 +1,25 @@
-# Hybrid Recommender System (in progress)
+# Hybrid Recommender System 
+
+## Summary
+
+A recommender for Amazon Cell Phones & Accessories (2,752,785 interactions, 380,999 users, 111,480 items after a 5-core filter). Each model predicts the next 10 items per user from implicit feedback, evaluated with a time-based leave-last-out split. MovieLens-100K was used to develop the methods.
+
+**Test results, warm items (Recall@10 / NDCG@10):**
+
+| Model | Recall@10 / NDCG@10 |
+|---|---|
+| Popularity | 0.0094 / 0.0047 |
+| Two-tower (mean of 3 seeds) | 0.0103 / 0.0053 |
+| ALS (256 factors) | 0.0198 / 0.0108 |
+| ALS + two-tower blend | 0.0202 / 0.0110 |
+
+- **ALS is the strongest model on warm items**, at about twice popularity. Blending in the two-tower only ties it (0.0385 vs 0.0380 on validation, within noise).
+- **Only the two-tower can score new products.** On items never seen in training it reaches cold test Recall@10 of 0.0180. Popularity and ALS cannot score them at all.
+- **The cold-start trade-off:** reserving one of the 10 slots for a new product gives cold test Recall@10 of 0.0035 and costs about 6% of warm recall (0.0202 to 0.0190). The hybrid's value is that new products can be recommended at all, not better overall accuracy. On a pooled metric over all targets it is slightly worse than ignoring cold items.
+- **Where it fails:** about 38% of validation targets are items with fewer than 20 training interactions, and every model scores close to zero on them. Recommendations skew far more popular than what users actually bought next.
+- **Absolute numbers are low** (Recall@10 around 0.02 on test), and all models drop sharply from validation to test, for a reason I did not investigate. See Limits for what was and was not tested.
+
+A Streamlit demo is described under [Demo](#demo).
 
 ## Problem
 

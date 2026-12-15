@@ -6,11 +6,11 @@ Online stores have about 10 recommendation slots per visit. Poor lists lose sale
 
 ## Status
 
-- **Built:** a data filter (5-core), a time-based leave-last-out split with a leakage test, Recall@10 and NDCG@10 functions with hand-computed tests, popularity, item-kNN, ALS, matrix factorization with BPR (PyTorch), a two-tower model with genre and title features and a popularity correction, and multi-fold validation.
-- **Planned:** a more reliable cold-start evaluation (more held-out movies, several model seeds), and the Amazon Reviews 2023 (Video_Games) dataset.
-- **Results below** use MovieLens-100K only.
+- **Built:** a data filter (5-core), a time-based leave-last-out split with a leakage test, Recall@10 and NDCG@10 with hand-computed tests, popularity, item-kNN, ALS, MF-BPR (PyTorch), and a two-tower model with content features and a popularity correction. A hybrid of ALS and the two-tower, and an error analysis, are on the larger dataset.
+- **Datasets:** MovieLens-100K (small, used to develop the methods) and Amazon Reviews 2023, Cell Phones & Accessories (2.75 million interactions, used for the main results).
+- **Not done:** item-kNN on the Amazon data, several random cold-item sets, a demo app.
 
-## Results
+## Results (MovieLens-100K)
 
 ### Validation (3 time-based folds, used to choose settings)
 
@@ -60,7 +60,7 @@ Results: validation Recall@10 0.1361 ± 0.0020 (folds 0.1347, 0.1347, 0.1389); t
 
 MF-BPR beats item-kNN and popularity on test but trails ALS. One possible explanation is that ALS handles sparse implicit feedback well, but we have not tested this. Another is that the MF settings were tuned on a smaller search than ALS's, which also remains untested.
 
-## Two-tower model
+## Two-tower model (MovieLens-100K)
 
 Each movie is represented by a learned ID vector, its 19 genre flags, and an embedding of its title (`all-MiniLM-L6-v2`, 384 dimensions). Each user is represented by a learned ID vector and the average genre profile of their training history. Training uses the other users' movies in each batch as negatives. Twenty percent of positive item IDs are replaced by an "unknown item" row during training, so that row learns a usable vector for cold items.
 
@@ -95,20 +95,121 @@ The two-tower models were trained on the training split only. The ALS and MF row
 
 Cold items were 135 movies with all their ratings held out of training. For the title model, validation had 79 cold interactions with Recall@10 0.0380 (3 hits), and test had 98 users with Recall@10 0.0816 (8 hits) and NDCG@10 0.0541. The model without titles scored 0.0714 on test (7 hits). A random list would score about 0.008 (our estimate). The counts are small, so the cold-start result is suggestive, not conclusive.
 
+## Amazon Reviews 2023: Cell Phones & Accessories
+
+### Data and split
+
+- **Dataset:** Amazon Reviews 2023, Cell Phones & Accessories, with item metadata. 20,812,945 raw reviews; 20,560,480 after keeping each user's earliest review of each item.
+- **Filter:** an iterative 5-core filter leaves 2,752,785 interactions, 380,999 users, and 111,480 items. Every item has metadata.
+- **Split:** leave-last-out by time, as for MovieLens. Each user's newest interaction is test, the second newest is validation.
+- **Cold items:** 10% of items (11,148, random, seed 42) are removed from training entirely. Evaluation is split into warm targets (the held-out item was seen in training) and cold targets (it was not).
+
+| | Warm train | Warm valid | Warm test | Cold valid | Cold test |
+|---|---|---|---|---|---|
+| Interactions | 1,790,125 | 341,710 | 341,874 | 39,289 | 39,125 |
+
+- **Evaluation:** each model ranks the catalog and excludes the user's training items. Warm results rank warm items only (cold items are removed from the candidates, which a deployed system could not do). Cold results rank every item.
+
+### Two-tower model
+
+Each product gets a learned ID vector, 51 sub-category flags (the 50 most common plus "other"), and a text embedding (`all-MiniLM-L6-v2`, 384 dimensions) of "title | store | features | description" (cut at 1,500 characters). Each user gets a learned ID vector and the average sub-category profile of their training history. Both towers end in an MLP and a unit-length 64-dimensional vector; the score is a dot product. Training uses an in-batch softmax (temperature 0.05, batch 1024, learning rate 3e-3, 30 epochs) with duplicate-item masking and a log-frequency popularity correction. A fraction of training item IDs is replaced by a shared "unknown" ID, so that vector, plus the features, is what cold items are scored with.
+
+**ID dropout trade-off** (validation, seed 42, fraction of IDs replaced):
+
+| Item representation | ID dropout | Warm R@10 / NDCG | Cold R@10 / NDCG |
+|---|---|---|---|
+| Title embedding only | 0.2 | 0.0162 / 0.0085 | 0.0029 / 0.0011 |
+| Title + store + features + description | 0.2 | 0.0157 / 0.0081 | 0.0064 / 0.0031 |
+| Same text | 0.4 | 0.0163 / 0.0085 | 0.0127 / 0.0064 |
+| Same text | 0.6 | 0.0151 / 0.0079 | 0.0269 / 0.0153 |
+| Same text | 0.8 | 0.0152 / 0.0079 | 0.0319 / 0.0164 |
+| Popularity | | 0.0122 / 0.0062 | n/a |
+
+Dropout 0.8 was chosen by a rule written down after the 0.2 to 0.6 runs and before the 0.8 run: highest cold recall with warm Recall@10 at least 20% above popularity. Over three model seeds (42, 7, 123) at dropout 0.8, validation warm Recall@10 is 0.0151 ± 0.0003 and cold Recall@10 is 0.0265 ± 0.0048. The two-tower beats popularity on warm items by 24% on validation and by 10% on test (0.0103 vs 0.0094).
+
+Test results for the chosen setting, each seed scored once:
+
+| Seed | Warm R@10 / NDCG | Cold R@10 / NDCG |
+|---|---|---|
+| 42 | 0.0104 / 0.0053 | 0.0208 / 0.0108 |
+| 7 | 0.0105 / 0.0054 | 0.0153 / 0.0072 |
+| 123 | 0.0101 / 0.0053 | 0.0178 / 0.0092 |
+
+Means: warm 0.0103 ± 0.0002, cold 0.0180 ± 0.0028 (NDCG 0.0091 ± 0.0018).
+
+### All models on Cell Phones & Accessories
+
+Same split for every model: 10% of items held out entirely (seed 42), time-based leave-last-out, Recall@10 and NDCG@10 over the catalog, training items excluded. "Warm" excludes cold items from the candidates. Popularity and ALS cannot score items they never saw in training, so their cold result is not available.
+
+| Model | Warm valid R@10 / NDCG | Warm test R@10 / NDCG | Cold test R@10 / NDCG |
+|---|---|---|---|
+| Popularity | 0.0122 / 0.0062 | 0.0094 / 0.0047 | n/a |
+| Two-tower (mean of 3 seeds) | 0.0151 / 0.0079 | 0.0103 / 0.0053 | 0.0180 / 0.0091 |
+| ALS (256 factors) | 0.0380 / 0.0213 | 0.0198 / 0.0108 | n/a |
+| ALS + two-tower blend (w = 0.5) | 0.0385 / 0.0215 | 0.0202 / 0.0110 | n/a |
+
+ALS is clearly the strongest model on warm items. The two-tower is the only model here that can score items it has never seen.
+
+**ALS tuning** (validation only, 15 iterations, warm Recall@10 / NDCG@10):
+
+| factors | reg | alpha | Recall@10 | NDCG@10 |
+|---|---|---|---|---|
+| 64 | 0.1 | 1 | 0.0156 | 0.0093 |
+| 64 | 0.01 | 1 | 0.0155 | 0.0092 |
+| 64 | 1.0 | 1 | 0.0156 | 0.0093 |
+| 64 | 100 | 1 | 0.0100 | 0.0053 |
+| 64 | 0.1 | 10 | 0.0269 | 0.0154 |
+| 64 | 0.1 | 40 | 0.0307 | 0.0171 |
+| 64 | 0.1 | 100 | 0.0316 | 0.0175 |
+| 128 | 0.1 | 100 | 0.0357 | 0.0199 |
+| 256 | 0.1 | 100 | 0.0380 | 0.0213 |
+
+Alpha (beyond 10) and factors (beyond 64) were extended after seeing the trend, not fixed in advance. 512 factors was not tried. Regularization between 0.01 and 1.0 made no visible difference.
+
+**Hybrid.** Warm items are scored by a 50/50 blend of per-user standardized ALS and two-tower scores. The blend is a tie with ALS alone on warm items (0.0385 vs 0.0380 on validation, within the noise of about 0.0003). Cold items can only come from the two-tower, so they are given reserved slots in the top 10:
+
+| Cold slots (k) | Valid cold R@10 | Valid warm R@10 | Test cold R@10 | Test warm R@10 |
+|---|---|---|---|---|
+| 0 | 0.0000 | 0.0385 | 0.0000 | 0.0202 |
+| 1 | 0.0050 | 0.0365 | 0.0035 | 0.0190 |
+| 2 | 0.0100 | 0.0342 | | |
+| 3 | 0.0139 | 0.0317 | | |
+
+k = 1 was chosen by a rule fixed before running: highest cold recall with warm recall at least 90% of the k = 0 value. An additive score offset for cold items traced about the same trade-off. On a pooled metric over both kinds of targets, the hybrid is not better than ignoring cold items, since only about 10% of events here are cold. Its value is that new products can be recommended at all, at a cost of about 6% warm recall at k = 1 on test.
+
+### Error analysis (validation, warm targets)
+
+- Recall falls as a user's training history grows: ALS 0.0431 for 3 or fewer items, 0.0114 for 20 or more. The cause was not tested.
+- About 38% of targets are items with fewer than 20 training interactions. All three models score close to zero on them. About 81% of ALS's hits come from the 29% of targets with 100 or more training interactions.
+- The two-tower is competitive only on the most popular targets (500+ interactions: 0.1440 vs ALS 0.1583) and far behind elsewhere (100-499: 0.0163 vs 0.0883).
+- Recommendations are much more popular than the targets (median training count of targets 34; of ALS recommendations 300; of two-tower recommendations 687). Catalog coverage of warm items: ALS 11.7%, two-tower 6.4%.
+
 ## Limits
 
-- **Sample size:** 943 users.
+- **MovieLens sample size:** 943 users.
 - **Dataset:** MovieLens is a movie-rating dataset, not e-commerce purchases.
 - **Filter order:** the 5-core filter runs on all the data before the split, so it sees interactions that later become test items.
 - **Ties:** same-second ratings are ordered by item ID, which is a convention rather than real order.
 - **Cold start:** suggestive, not conclusive. The title model had 3 hits on 79 validation interactions and 8 hits on 98 test users. The 135 held-out movies are a small sample.
-- **Test use:** the MovieLens test set has been scored for two two-tower models (with and without titles). Results on it are no longer a fresh estimate for either model.
+- **MovieLens test set:** the MovieLens test set has been scored for two two-tower models (with and without titles). Results on it are no longer a fresh estimate for either model.
+- **Cell Phones, cold items:** one random 10% draw (seed 42), so the cold results depend on that draw.
+- **Cell Phones, baselines:** item-kNN was not run at this size. ALS used 15 iterations.
+- **Warm evaluation** removes cold items from the candidates, which a real system could not do. The mixed-catalog runs in the hybrid section are the stricter view.
+- **Cell Phones, test use:** the test set was scored for popularity, the two-tower (three seeds), ALS at 64 factors (by mistake, 0.0170 / 0.0093) and at 256 factors (final), and the hybrid at k = 0 and k = 1.
+- **Validation to test drop:** all models drop sharply from validation to test (for example ALS 0.0380 to 0.0198). The cause was not investigated.
+- **Hybrid:** uses two-tower seed 42 only.
+- **Error analysis:** descriptive, run on validation, and not broken down by product category.
 
 ## How to run
 
 ```bash
 pip install -e .
 pytest -q
+```
+
+**MovieLens-100K**
+
+```bash
 python scripts/tune_als.py                # validation grid for ALS
 python scripts/multifold_validate.py      # 3-fold validation for all models
 python scripts/final_test.py              # test set, run once
@@ -116,6 +217,28 @@ python scripts/train_two_tower.py         # two-tower and popularity, validation
 python scripts/train_two_tower.py --test  # also scores test; run once, final settings only
 ```
 
-The MF-BPR tuning grid, per-fold check, and final test run are in `notebooks/1.data_processing.ipynb`.
+The scripts read `data/processed/ml100k_5core.parquet`, which is the output of the 5-core filter. The MF-BPR tuning grid, per-fold check, and final test run are in `notebooks/1.data_processing.ipynb`.
 
-The scripts read `data/processed/ml100k_5core.parquet`, which is the output of the 5-core filter.
+**Amazon Cell Phones & Accessories**
+
+Downloads (about 8.7 GB of reviews and 3.7 GB of metadata):
+
+```bash
+mkdir -p data/raw/amazon
+curl -L -o data/raw/amazon/Cell_Phones_and_Accessories.jsonl "https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw/review_categories/Cell_Phones_and_Accessories.jsonl"
+curl -L -o data/raw/amazon/meta_Cell_Phones_and_Accessories.jsonl "https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw/meta_categories/meta_Cell_Phones_and_Accessories.jsonl"
+```
+
+Then:
+
+```bash
+python scripts/measure_category.py                       # dedupe, 5-core, ID maps
+python scripts/build_item_features.py                    # sub-category flags
+python scripts/build_item_text.py                        # text embeddings (48 min in our run)
+python scripts/train_cell_phones.py --save               # two-tower, validation, saves vectors
+python scripts/als_cell_phones.py --factors 256 --alpha 100 --save
+python scripts/hybrid_cell_phones.py --slots             # hybrid, validation
+python scripts/error_analysis.py                         # about 36 min in our run
+```
+
+Test is scored by adding `--test` to the training, ALS and hybrid scripts, once, for final settings only. For ALS that is `python scripts/als_cell_phones.py --factors 256 --alpha 100 --test`; for the hybrid it is `python scripts/hybrid_cell_phones.py --slots --test`.

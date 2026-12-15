@@ -199,6 +199,7 @@ k = 1 was chosen by a rule fixed before running: highest cold recall with warm r
 - **Validation to test drop:** all models drop sharply from validation to test (for example ALS 0.0380 to 0.0198). The cause was not investigated.
 - **Hybrid:** uses two-tower seed 42 only.
 - **Error analysis:** descriptive, run on validation, and not broken down by product category.
+- ** ## Data and attribution: ** The Amazon experiments use the Amazon Reviews 2023 dataset (McAuley Lab, UC San Diego), cited as Hou et al., "Bridging Language and Items for Retrieval and Recommendation", arXiv:2403.03952. The dataset page states no license, and its maintainers describe it as made available primarily for research purposes. This project is a research and portfolio exercise. The raw data is not included in this repository. Product titles and categories in the demo come from the dataset's item metadata, and reviewer identities are anonymized.
 
 ## How to run
 

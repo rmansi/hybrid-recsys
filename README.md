@@ -31,7 +31,7 @@ Online stores have about 10 recommendation slots per visit. Poor lists lose sale
 
 - **Built:** a data filter (5-core), a time-based leave-last-out split with a leakage test, Recall@10 and NDCG@10 with hand-computed tests, popularity, item-kNN, ALS, MF-BPR (PyTorch), and a two-tower model with content features and a popularity correction. A hybrid of ALS and the two-tower, and an error analysis, are on the larger dataset.
 - **Datasets:** MovieLens-100K (small, used to develop the methods) and Amazon Reviews 2023, Cell Phones & Accessories (2.75 million interactions, used for the main results).
-- **Not done:** item-kNN on the Amazon data and several random cold-item sets. A Streamlit demo exists (see Demo) but is not hosted.
+- **Not done:** item-kNN on the Amazon data and several random cold-item sets.
 ## Results (MovieLens-100K)
 
 ### Validation (3 time-based folds, used to choose settings)
@@ -208,7 +208,7 @@ k = 1 was chosen by a rule fixed before running: highest cold recall with warm r
 
 ## Demo
 
-A Streamlit app (`demo/app.py`) shows the hybrid model's top 10 next to ALS's top 10 for 200 sampled validation users, along with each user's recent purchases and the held-out purchase. The app is not hosted, and the demo data is not in this repository, so the screenshots below are the demo.
+A Streamlit app (`demo/app.py`) shows the hybrid model's top 10 next to ALS's top 10 for 200 sampled validation users, along with each user's recent purchases and the held-out purchase. The recommendations were computed ahead of time by `scripts/build_demo_data.py` and saved in `demo/demo_data.json`, so the app needs no models or data download. Run it with `pip install -r demo/requirements.txt` and `streamlit run demo/app.py`.
 
 ![A user whose held-out purchase appears in both lists](docs/demo_hit.png)
 
@@ -223,7 +223,7 @@ This project uses the Amazon Reviews 2023 dataset (Cell Phones and Accessories c
 - Hou et al., *Bridging Language and Items for Retrieval and Recommendation*, arXiv:2403.03952 (2024). https://arxiv.org/abs/2403.03952
 - Dataset: https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023
 
-The dataset card does not state a license. The maintainers say the data is made available primarily for research purposes, so I use it only for this learning and portfolio project. The repository contains code only: no raw or processed data and no model files. The "How to run" section shows how to download the data. The demo screenshots show a few product titles from the dataset, and users appear only as "User N" labels.
+The dataset card does not state a license. The maintainers say the data is made available primarily for research purposes, so I use it only for this learning and portfolio project. The repository contains no raw or processed data and no model files. The one exception is `demo/demo_data.json`, which holds product titles, categories and ASINs for the 200 demo users' purchases and recommendations, with users shown only as "User N". The "How to run" section shows how to download the data. The demo shows those product titles, and users appear only as "User N" labels.
 
 ## Limits
 

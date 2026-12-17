@@ -5,5 +5,4 @@ __pycache__/
 .ipynb_checkpoints/
 .idea/
 src/recsys.egg-info
-demo/demo_data.json
 ~$*

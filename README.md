@@ -2,6 +2,8 @@
 
 [![Tests](https://github.com/rmansi/hybrid-recsys/actions/workflows/tests.yml/badge.svg)](https://github.com/rmansi/hybrid-recsys/actions/workflows/tests.yml)
 
+**[Try the live demo](https://hybrid-recommedation-sys.streamlit.app/)** (it sleeps when nobody is using it, so the first visit can take a minute)
+
 ## Summary
 
 A recommender for Amazon Cell Phones & Accessories (2,752,785 interactions, 380,999 users, 111,480 items after a 5-core filter). Each model predicts the next 10 items per user from implicit feedback, evaluated with a time-based leave-last-out split. MovieLens-100K was used to develop the methods.
@@ -208,7 +210,7 @@ k = 1 was chosen by a rule fixed before running: highest cold recall with warm r
 
 ## Demo
 
-A Streamlit app (`demo/app.py`) shows the hybrid model's top 10 next to ALS's top 10 for 200 sampled validation users, along with each user's recent purchases and the held-out purchase. The recommendations were computed ahead of time by `scripts/build_demo_data.py` and saved in `demo/demo_data.json`, so the app needs no models or data download. Run it with `pip install -r demo/requirements.txt` and `streamlit run demo/app.py`.
+A Streamlit app (`demo/app.py`, [live here](https://hybrid-recommedation-sys.streamlit.app/)) shows the hybrid model's top 10 next to ALS's top 10 for 200 sampled validation users, along with each user's recent purchases and the held-out purchase. The recommendations were computed ahead of time by `scripts/build_demo_data.py` and saved in `demo/demo_data.json`, so the app needs no models or data download. Run it with `pip install -r demo/requirements.txt` and `streamlit run demo/app.py`.
 
 ![A user whose held-out purchase appears in both lists](docs/demo_hit.png)
 

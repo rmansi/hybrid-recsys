@@ -8,3 +8,6 @@ version = "0.1.0"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+[tool.pytest.ini_options]
+# scripts/final_test.py is an experiment script, not a test
+testpaths = ["tests"]

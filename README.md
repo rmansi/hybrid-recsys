@@ -1,4 +1,6 @@
-# Hybrid Recommender System 
+# Hybrid Recommender System
+
+[![Tests](https://github.com/rmansi/hybrid-recsys/actions/workflows/tests.yml/badge.svg)](https://github.com/rmansi/hybrid-recsys/actions/workflows/tests.yml)
 
 ## Summary
 
